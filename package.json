@@ -1,7 +1,9 @@
 {
   "name": "medibranch",
   "private": true,
-  "engines": { "node": ">=20.9" },
+  "engines": {
+    "node": ">=20.9"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,13 +12,19 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "next": "latest",
+    "pg": "^8.23.1",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24",
+    "@types/pg": "^8.23.1",
     "@types/react": "latest",
-    "typescript": "^5.9"
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9",
+    "vitest": "^5.1.2"
   }
 }
