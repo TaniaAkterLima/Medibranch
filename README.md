@@ -12,9 +12,9 @@ Every password is `demo1234`. The sign-in page has a button for each one.
 | reception@medibranch.test | Receptionist, Dhanmondi | Check a patient in, call next, order a test |
 | doctor@medibranch.test | Doctor | Run the queue, cancel a day |
 | lab@medibranch.test | Lab technician | Move a sample and enter its result |
-| pathologist@medibranch.test | Pathologist | Approve or return a result |
+| pathologist@medibranch.test | Pathologist | Approve, return or correct a result |
 | cashier@medibranch.test | Cashier | Take part payments, give refunds |
-| manager@medibranch.test | Manager, all branches | Compare branches, give a discount, read the audit log |
+| manager@medibranch.test | Manager, all branches | Compare branches, run a financial report, manage staff, give a discount, read the audit log |
 | uttara@medibranch.test | Receptionist, Uttara | See that Dhanmondi's queue is not visible |
 
 ## Run it locally
@@ -35,7 +35,7 @@ npm test
 npm run typecheck
 ```
 
-The tests cover 50 requests for one slot, retried bookings and payments, held slots, two people pressing "call next", stale lab edits, self-approval, refunds, cancelled days, branch access and account lockout. They run on PGlite, which runs transactions one at a time, so they check the rules but not true parallel load on a Postgres server.
+The tests cover 50 requests for one slot, retried bookings and payments, held slots, two people pressing "call next", stale lab edits, self-approval, refunds, corrected reports, financial totals, staff accounts, cancelled days, branch access and account lockout. They run on PGlite, which runs transactions one at a time, so they check the rules but not true parallel load on a Postgres server.
 
 ## API
 
@@ -74,6 +74,7 @@ erDiagram
   patients ||--o{ lab_orders : has
   tests ||--o{ lab_orders : defines
   invoices ||--o| lab_orders : bills
+  lab_orders ||--o{ report_versions : publishes
   patients ||--o{ outbox_events : about
   outbox_events ||--o| notifications : delivers
   users ||--o{ audit_logs : acts
@@ -84,5 +85,7 @@ erDiagram
 - Screens refresh by polling every 3 to 4 seconds, because Vercel functions do not hold WebSocket connections.
 - SMS is simulated: messages appear in the patient portal.
 - The message relay runs after each change. If it fails, the event stays queued until the next change.
-- Reports are text, with no PDF files, and a published report cannot be amended.
-- No password reset, and staff accounts can only be created in the database.
+- Reports are web pages that can be printed or saved as PDF from the browser. No PDF files are stored.
+- Managers can reset staff passwords. There is no self-service reset by email, so a patient who forgets a password cannot recover the account.
+- Doctor accounts and weekly schedules are set up in the database, not on a screen.
+- The shared demo accounts cannot be disabled or have their passwords changed.
