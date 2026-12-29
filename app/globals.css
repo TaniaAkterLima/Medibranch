@@ -1,2 +1,20 @@
-body { margin: 0; font-family: system-ui, sans-serif; color: #0b1020; background: #f6f7fb; }
-main { max-width: 1080px; margin: 0 auto; padding: 24px 16px; }
+:root { --ink: #0b1020; --mut: #5b6275; --blue: #1240e0; --pale: #eef2ff; --line: #d7dcec; --red: #b4232a; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, 'Segoe UI', sans-serif; color: var(--ink); background: #f6f7fb; }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 80px; }
+h1 { font-size: 44px; line-height: 1.05; margin: 0 0 12px; } h2 { font-size: 21px; margin: 0 0 10px; } .lead { font-size: 19px; }
+header { background: #0b1a4a; color: #fff; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 20px; }
+header nav { display: flex; gap: 4px; flex: 1; overflow-x: auto; } header button { background: none; border-color: transparent; color: #fff; white-space: nowrap; } header button[aria-current] { background: var(--blue); }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+.signin { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 40px; align-items: center; min-height: 100dvh; } .signin form { display: grid; gap: 12px; }
+button, input, select { font: inherit; font-size: 15px; min-height: 40px; border-radius: 8px; border: 1px solid #b9c1da; background: #fff; color: var(--ink); padding: 7px 12px; }
+button { cursor: pointer; font-weight: 600; } button:disabled { cursor: not-allowed; opacity: .5; } :focus-visible { outline: 3px solid #f08a24; outline-offset: 2px; }
+.primary { background: var(--blue); color: #fff; border-color: var(--blue); } .danger { background: var(--red); color: #fff; border-color: var(--red); } .link { border: 0; color: var(--blue); }
+label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; } .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; } .between { justify-content: space-between; } .muted { color: var(--mut); font-size: 14px; }
+.scroll { overflow-x: auto; margin-bottom: 12px; } table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #e6e9f2; vertical-align: middle; } th { color: var(--mut); } code { font-size: 12px; overflow-wrap: anywhere; }
+.chip { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--pale); color: var(--blue); white-space: nowrap; } .chip.blue { background: var(--blue); color: #fff; } .chip.green { background: #e3f6ee; color: #08633f; } .chip.red { background: #fde8e8; color: var(--red); } .chip.amber { background: #fff4e0; color: #8a5200; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; } .slot.mine { background: var(--blue); color: #fff; } .slot.booked, .slot.blocked { text-decoration: line-through; background: #eceef4; } .slot.held { background: #fff4e0; }
+.hold { background: var(--pale); border-radius: 10px; padding: 12px; margin: 14px 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.token { background: var(--blue); color: #fff; border-radius: 14px; padding: 20px; margin-bottom: 18px; text-align: center; } .token p { margin: 0; } .token strong { font-size: 60px; line-height: 1.2; } .stats { display: grid; grid-template-columns: repeat(3, 1fr); font-size: 14px; } .stats b { display: block; font-size: 22px; }
+.live { font-size: 12px; color: #08633f; } .live::before { content: '● '; } .problem { color: var(--red); font-size: 14px; }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #08633f; color: #fff; padding: 12px 18px; border-radius: 10px; max-width: 90vw; } .toast.bad { background: var(--red); }
