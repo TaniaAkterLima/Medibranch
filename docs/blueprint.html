@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diagnostic center blueprint</title>
+<meta name="claude:search" content="Design blueprint for a multi-branch healthcare and diagnostic center platform: an interactive entity-relationship diagram of the PostgreSQL schema, a table of every relationship with cardinality, the integrity rules that stop double booking and lost updates, status lifecycles, and clickable mock screens for booking, live queue, reception, lab and billing. Also includes a DBML script for dbdiagram.io and a build plan. Similar to a database design document or system design spec.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b1020,#e8ecff);--mut:light-dark(#5b6275,#9aa3bd);
+--cob:light-dark(#1240e0,#7d97ff);--cobd:light-dark(#0d2fa8,#5a78f0);--pale:light-dark(#eef2ff,#121833);
+--card:light-dark(#ffffff,#0f1428);--line:light-dark(#d7dcec,#263056);--coral:light-dark(#e5484d,#ff6b6f);
+--ok:light-dark(#0f8a5f,#3fd29a);--warn:light-dark(#b45309,#f5b04a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px);font-weight:700}
+h2{font-size:clamp(26px,3.4vw,38px);font-weight:600;margin-bottom:10px}
+h3{font-size:19px;font-weight:600;margin-bottom:6px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:var(--cob)}
+code{font:13px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+pre{overflow-x:auto;margin:0}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.lead{font-size:17px;color:var(--mut)}
+.small{font-size:13px;color:var(--mut)}
+.scroll{overflow-x:auto}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+
+/* hero */
+.hero{background:var(--cob);color:#fff}
+.hero .lead{color:#dfe6ff}
+.hero h1{color:#fff;margin:10px 0 14px}
+.tag{display:inline-block;background:rgba(255,255,255,.16);border-radius:99px;padding:3px 12px;font-size:13px}
+.pri{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:26px}
+.pri div{background:rgba(255,255,255,.1);border-radius:12px;padding:14px 16px}
+.pri b{display:block;font-family:"Space Grotesk";font-size:18px;margin-bottom:4px}
+.pri span{font-size:14px;color:#dfe6ff}
+.pri em{display:block;font-style:normal;font-size:13px;margin-top:8px;color:#fff;opacity:.85}
+nav.toc{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:6px;padding:8px max(5vw,16px);overflow-x:auto;white-space:nowrap}
+nav.toc a{flex:none;text-decoration:none;color:var(--ink);padding:10px 12px;border-radius:8px;font-size:14px;font-weight:500}
+nav.toc a:hover{background:var(--pale)}
+
+/* ER */
+.er-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;min-height:44px;font-size:14px;font-weight:500}
+.btn.pri2{background:var(--cob);border-color:var(--cob);color:#fff}
+.erwrap{border:1px solid var(--line);border-radius:14px;background:var(--pale);overflow:auto;max-height:80vh}
+#er{display:block;width:1804px;max-width:none;height:auto;color:var(--ink)}
+#er.fit{width:100%}
+#er .rel{fill:none;stroke:currentColor;stroke-opacity:.5;stroke-width:1.4}
+#er .rel.opt{stroke-dasharray:5 4}
+#er.sel .rel{stroke-opacity:.12}
+#er.sel .rel.on{stroke:var(--coral);stroke-opacity:1;stroke-width:2.4}
+#er.sel .ent{opacity:.35}
+#er.sel .ent.on{opacity:1}
+#er .ent{cursor:pointer}
+#er .ent:focus{outline:none}
+#er .ent:focus-visible rect.box{stroke:var(--coral);stroke-width:3}
+#info{margin-top:12px;padding:14px 16px;border-radius:12px;background:var(--card);border:1px solid var(--line);min-height:56px}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mut)}
+.legend svg{vertical-align:middle;color:var(--ink)}
+
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:13px}
+td code{background:var(--pale);padding:1px 5px;border-radius:5px}
+.card{color:var(--cob);font-weight:700;white-space:nowrap}
+
+/* rules */
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin-top:18px}
+.rule{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.rule .prob{font-size:13px;color:var(--coral);font-weight:600;margin-bottom:6px}
+.rule p{font-size:15px}
+.rule pre{background:var(--pale);border-radius:10px;padding:12px;font-size:12.5px}
+.alt{background:var(--pale)}
+
+/* lifecycles */
+.flow{margin:16px 0 22px}
+.flow h3{margin-bottom:10px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.st{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:14px;font-weight:500}
+.st.main{background:var(--cob);color:#fff;border-color:var(--cob)}
+.st.bad{border-color:var(--coral);color:var(--coral)}
+.arr{color:var(--mut)}
+.flow .small{margin-top:8px}
+
+/* mockups */
+.screens{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px;align-items:start;margin-top:20px}
+.wide{grid-column:1/-1}
+.cap{font-size:14px;color:var(--mut);margin-top:10px}
+.cap b{color:var(--ink)}
+.phone{width:100%;max-width:330px;margin:0 auto;border:10px solid #10131f;border-radius:36px;background:#f6f7fb;color:#0b1020;overflow:hidden;box-shadow:0 18px 40px rgba(16,19,31,.25)}
+.notch{height:22px;background:#10131f;width:120px;margin:0 auto;border-radius:0 0 14px 14px}
+.ph{padding:14px 16px 18px;font-size:14px}
+.ph h4{margin:4px 0 2px;font:600 18px "Space Grotesk",sans-serif}
+.app-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#5b6275}
+.doc{display:flex;gap:10px;align-items:center;background:#fff;border-radius:14px;padding:10px;margin:10px 0}
+.av{width:44px;height:44px;border-radius:50%;background:#dbe3ff;color:#1240e0;display:grid;place-items:center;font-weight:700;flex:none}
+.days{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.day{flex:none;width:52px;border-radius:12px;background:#fff;border:1px solid #e1e5f0;text-align:center;padding:6px 0;font-size:12px;color:#0b1020}
+.day b{display:block;font-size:17px}
+.day.on{background:#1240e0;color:#fff;border-color:#1240e0}
+.day.off{opacity:.4;text-decoration:line-through}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+.slot{border:1px solid #cdd5ee;background:#fff;color:#0b1020;border-radius:10px;padding:9px 0;font-size:13px;font-weight:600;min-height:40px}
+.slot.taken{background:#eceef4;color:#9aa0b3;text-decoration:line-through;cursor:not-allowed}
+.slot.held{background:#fff4e0;border-color:#f5b04a;color:#8a5200}
+.slot.mine{background:#1240e0;color:#fff;border-color:#1240e0}
+.hold{background:#fff4e0;border-radius:10px;padding:8px 10px;font-size:13px;color:#8a5200;margin-bottom:8px}
+.cta{width:100%;border:0;border-radius:12px;background:#1240e0;color:#fff;padding:13px;font-weight:600;min-height:44px}
+.cta[disabled]{background:#aab6e6}
+.tok{background:#1240e0;color:#fff;border-radius:18px;padding:16px;text-align:center;margin:10px 0}
+.tok .n{font:700 52px/1 "Space Grotesk",sans-serif}
+.tok .s{font-size:13px;opacity:.85}
+.qrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center;margin-bottom:10px}
+.qrow div{background:#fff;border-radius:12px;padding:8px 4px;font-size:12px;color:#5b6275}
+.qrow b{display:block;font:700 20px "Space Grotesk",sans-serif;color:#0b1020}
+.bar{height:8px;background:#e1e5f0;border-radius:9px;overflow:hidden;margin:6px 0 12px}
+.bar i{display:block;height:100%;background:#1240e0;border-radius:9px;transition:width .4s}
+.alert{border-radius:12px;padding:10px;font-size:13px;margin-bottom:8px;background:#fff;border-left:4px solid #e5484d}
+.alert.ok{border-left-color:#0f8a5f}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#0f8a5f;font-weight:600}
+.live:before{content:"";width:8px;height:8px;border-radius:50%;background:#0f8a5f}
+@media (prefers-reduced-motion:no-preference){.live:before{animation:pulse 1.6s infinite}}
+@keyframes pulse{50%{opacity:.25}}
+
+.win{border-radius:14px;overflow:hidden;border:1px solid #cfd5e6;background:#fff;color:#0b1020;box-shadow:0 14px 36px rgba(16,19,31,.16)}
+.wbar{background:#eef0f6;padding:9px 12px;display:flex;align-items:center;gap:6px;font-size:12px;color:#5b6275}
+.wbar i{width:10px;height:10px;border-radius:50%;background:#d0d4e0;display:inline-block}
+.wbar span{margin-left:10px;background:#fff;border-radius:6px;padding:2px 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wbody{display:grid;grid-template-columns:170px minmax(0,1fr);min-height:330px;font-size:14px}
+.side{background:#0b1a4a;color:#c9d3f5;padding:14px 10px;font-size:13px}
+.side b{display:block;color:#fff;font-family:"Space Grotesk";font-size:16px;margin:0 6px 14px}
+.side div{padding:8px 10px;border-radius:8px;margin-bottom:2px}
+.side div.on{background:#1240e0;color:#fff}
+.main{padding:14px 16px;overflow:hidden}
+.mtop{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;margin-bottom:10px}
+.mtop h4{margin:0;font:600 18px "Space Grotesk",sans-serif}
+.banner{background:#fff1f1;border:1px solid #f6c4c5;border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:10px;color:#7a1b1e}
+.chip{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:600;background:#eef0f6;color:#40465a;white-space:nowrap}
+.c-serve{background:#1240e0;color:#fff}.c-wait{background:#eef2ff;color:#1240e0}.c-done{background:#e3f6ee;color:#0f8a5f}.c-late{background:#fff4e0;color:#8a5200}.c-red{background:#fde8e8;color:#b4232a}
+.win table{font-size:13px}
+.win th{color:#5b6275}
+.win td,.win th{border-color:#e6e9f2}
+.mbtn{border:1px solid #cdd5ee;background:#fff;color:#0b1020;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:600;min-height:38px}
+.mbtn.p{background:#1240e0;color:#fff;border-color:#1240e0}
+.kan{display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:10px}
+.col{background:#f3f5fa;border-radius:10px;padding:8px}
+.col h5{margin:2px 4px 8px;font-size:12px;color:#5b6275;font-weight:600;display:flex;justify-content:space-between}
+.kc{background:#fff;border:1px solid #e1e5f0;border-radius:9px;padding:8px;margin-bottom:7px;font-size:12px}
+.kc b{display:block;font-size:13px}
+.kc code{font-size:11px;color:#5b6275}
+.kc .chip{margin-top:5px}
+.inv{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}
+.tot{background:#f3f5fa;border-radius:10px;padding:12px;font-size:13px}
+.tot div{display:flex;justify-content:space-between;padding:3px 0}
+.tot .due{font:700 20px "Space Grotesk",sans-serif;color:#b4232a;border-top:1px solid #dde1ec;margin-top:6px;padding-top:8px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:#f3f5fa;border-radius:10px;padding:10px}
+.kpi b{display:block;font:700 22px "Space Grotesk",sans-serif}
+.kpi span{font-size:12px;color:#5b6275}
+.brow{display:grid;grid-template-columns:90px minmax(0,1fr) 70px;gap:10px;align-items:center;font-size:13px;margin-bottom:7px}
+.brow .t{height:14px;background:#eef0f6;border-radius:4px;overflow:hidden}
+.brow .t i{display:block;height:100%;background:#1240e0}
+.brow .t i.l{background:#0d8a8a}
+@media(max-width:760px){.wbody{grid-template-columns:1fr}.side{display:flex;gap:4px;overflow-x:auto;padding:8px}.side b{display:none}.side div{flex:none}.inv{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* build */
+.stack-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:16px 0 26px}
+.tech{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card)}
+.tech b{display:block;font-family:"Space Grotesk";font-size:17px}
+.tech span{font-size:14px;color:var(--mut)}
+.road{display:grid;gap:8px;margin:14px 0 26px}
+.road div{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:baseline;border-bottom:1px solid var(--line);padding:8px 0}
+.road b{color:var(--cob);font-family:"Space Grotesk"}
+.codebox{position:relative;background:#0b1020;color:#dfe6ff;border-radius:14px;padding:16px;max-height:520px;overflow:auto}
+:root[data-theme=dark] .codebox{background:#050713}
+.codebox pre{font:12.5px/1.55 ui-monospace,Consolas,monospace}
+.cbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:20px 0 10px}
+footer{border-top:1px solid var(--line)}
+
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+ <div class="in">
+  <span class="tag">System design · step 1 of the build</span>
+  <h1>Diagnostic center blueprint: 25 tables, 6 domains, one patient ID across every branch</h1>
+  <p class="lead">The schema is built around the five problems that hurt patients and staff most. Each one maps to specific tables and a database-level guarantee, not just a screen.</p>
+  <div class="pri">
+   <div><b>No double booking</b><span>One row per bookable slot, a 5-minute hold, and a partial unique index as the last line of defence.</span><em>appointment_slots · appointments</em></div>
+   <div><b>Live queue, no refreshing</b><span>Check-in issues a token; every call-next pushes over WebSocket to the patient's phone and the waiting-room screen.</span><em>queue_tokens</em></div>
+   <div><b>Schedule changes reach patients</b><span>A cancelled or late session finds every affected booking and notifies them automatically, retried until sent.</span><em>schedule_exceptions · outbox_events · notifications</em></div>
+   <div><b>Track every sample to a signed report</b><span>Barcode per sample, results entered by one person and approved by another, reports versioned and never overwritten.</span><em>samples · lab_results · reports</em></div>
+   <div><b>Money and accountability</b><span>Append-only payment ledger with refunds as their own rows; every change logged with who, what, before, after and why.</span><em>payments · audit_logs</em></div>
+  </div>
+ </div>
+</header>
+
+<nav class="toc" aria-label="Sections">
+ <a href="#er-diagram">ER diagram</a><a href="#relationships">Relationships</a><a href="#integrity">Integrity rules</a><a href="#lifecycles">Lifecycles</a><a href="#mockups">Mock UI</a><a href="#build">How to build it</a><a href="#dbml">DBML script</a>
+</nav>
+
+<section class="band" id="er-diagram">
+ <div class="in">
+  <h2>Entity-relationship diagram</h2>
+  <p>Click any table to light up the tables it points to and the tables that point to it. Lines run from the foreign key row to the parent's primary key. Every operational table also carries <code>created_at</code> and <code>updated_at</code>, omitted here to keep the boxes readable.</p>
+  <div class="er-tools">
+   <button class="btn pri2" id="fit" type="button">Fit to width</button>
+   <button class="btn" id="clr" type="button">Clear selection</button>
+   <div class="legend">
+    <span><svg width="46" height="14" aria-hidden="true"><line x1="2" y1="7" x2="44" y2="7" stroke="currentColor"/><path d="M2 7 L12 1 M2 7 L12 13" stroke="currentColor" fill="none"/><path d="M38 1 V13 M41 1 V13" stroke="currentColor"/></svg> many → one</span>
+    <span><svg width="46" height="14" aria-hidden="true"><line x1="2" y1="7" x2="44" y2="7" stroke="currentColor"/><path d="M5 1 V13 M8 1 V13 M38 1 V13 M41 1 V13" stroke="currentColor"/></svg> one ↔ one</span>
+    <span><svg width="46" height="14" aria-hidden="true"><line x1="2" y1="7" x2="44" y2="7" stroke="currentColor" stroke-dasharray="5 4"/></svg> optional (nullable FK)</span>
+   </div>
+  </div>
+  <figure style="margin:0">
+   <div class="erwrap"><svg id="er" viewBox="0 0 1804 1080" role="img" aria-label="Entity-relationship diagram of 25 tables grouped into identity, scheduling and queue, patients, diagnostics, billing and platform domains"></svg></div>
+   <figcaption class="small" style="margin-top:8px">Doctors and branches are many-to-many through <code>doctor_schedules</code>: a doctor can sit in Dhanmondi on Sunday and Uttara on Monday. Lines to <code>branches</code> from slots, orders and invoices are shown as FK labels only.</figcaption>
+  </figure>
+  <div id="info" aria-live="polite"><span class="small">Select a table to see what it stores and why it exists.</span></div>
+ </div>
+</section>
+
+<section class="band alt" id="relationships">
+ <div class="in">
+  <h2>Every relationship, its cardinality and delete rule</h2>
+  <p>Nothing clinical or financial is ever hard-deleted, so almost every foreign key is <code>ON DELETE RESTRICT</code>; records are retired with a status instead. That keeps reports, audits and invoices reproducible years later.</p>
+  <div class="scroll"><table class="stack" id="reltable"><thead><tr><th>Parent</th><th>Child</th><th>Cardinality</th><th>Foreign key</th><th>On delete</th><th>Why it is shaped this way</th></tr></thead><tbody></tbody></table></div>
+ </div>
+</section>
+
+<section class="band" id="integrity">
+ <div class="in">
+  <h2>Integrity rules the database enforces, not just the UI</h2>
+  <p>Each rule answers a sentence from the brief. The UI can be bypassed, retried or double-clicked; these guarantees still hold.</p>
+  <div class="rules" id="rules"></div>
+ </div>
+</section>
+
+<section class="band alt" id="lifecycles">
+ <div class="in">
+  <h2>Status lifecycles are guarded state machines</h2>
+  <p>The API rejects any transition not drawn here (for example, a report cannot be published before approval). Each transition writes one audit row and one outbox event in the same transaction.</p>
+  <div id="flows"></div>
+ </div>
+</section>
+
+<section class="band" id="mockups">
+ <div class="in">
+  <h2>Mock UI: six screens for four kinds of user</h2>
+  <p>Try it: pick an open slot to place a hold, and press <b>Call next</b> on the reception console to watch the patient's phone update.</p>
+  <p class="small">All names, tests and amounts below are fictional sample data.</p>
+  <div class="screens">
+
+   <div>
+    <div class="phone"><div class="notch"></div><div class="ph">
+     <div class="app-top"><span>Medibranch</span><span>Dhanmondi branch</span></div>
+     <h4>Book appointment</h4>
+     <div class="doc"><div class="av">FR</div><div><b>Dr. Farhana Rahman</b><br><span style="font-size:12px;color:#5b6275">Cardiology · ৳800 · ~12 min per patient</span></div></div>
+     <div class="days" id="days"></div>
+     <div class="slots" id="slots"></div>
+     <div class="hold" id="hold" hidden></div>
+     <button class="cta" id="book" type="button" disabled>Choose a time</button>
+    </div></div>
+    <p class="cap"><b>Patient · booking.</b> Grey slots are booked, amber ones are held by someone else right now. Availability updates live, so a patient never confirms a slot that just went.</p>
+   </div>
+
+   <div>
+    <div class="phone"><div class="notch"></div><div class="ph">
+     <div class="app-top"><span class="live">Live</span><span>Today, Tue 29 Dec</span></div>
+     <h4>Your place in the queue</h4>
+     <div class="tok"><div class="s">Your token · Dr. Farhana Rahman</div><div class="n">A-14</div><div class="s">Room 204, 2nd floor</div></div>
+     <div class="qrow"><div><b id="pServe">A-09</b>Now serving</div><div><b id="pAhead">4</b>Ahead of you</div><div><b id="pEta">~6:40</b>Your turn</div></div>
+     <div class="bar"><i id="pBar" style="width:55%"></i></div>
+     <div class="alert">Dr. Rahman started 15 min late today. Times above already include the delay.</div>
+     <div class="alert ok"><b>Report ready:</b> Lipid profile (25 Dec). Open in Reports.</div>
+     <p style="font-size:12px;color:#5b6275;margin:0">We'll send an SMS when 2 patients are ahead, so you can step out.</p>
+    </div></div>
+    <p class="cap"><b>Patient · live queue.</b> Answers the three questions people ask reception: my number, how many ahead, when. The ETA uses the doctor's actual average today, not the slot length.</p>
+   </div>
+
+   <div class="wide">
+    <div class="win"><div class="wbar"><i></i><i></i><i></i><span>app.medibranch.test/reception/queue</span></div>
+     <div class="wbody">
+      <div class="side"><b>Medibranch</b><div class="on">Today's queue</div><div>Appointments</div><div>Patients</div><div>Schedules</div><div>Billing</div></div>
+      <div class="main">
+       <div class="mtop"><h4>Dr. Farhana Rahman · Room 204</h4><span class="live">Synced · 3 devices</span></div>
+       <div class="banner"><b>Schedule change:</b> Dr. Kamal Hossain cancelled Wed 30 Dec (emergency). 12 booked patients were sent SMS with a rebooking link; 3 have already rebooked, 1 SMS failed and is retrying.</div>
+       <div class="scroll"><table><thead><tr><th>Token</th><th>Patient</th><th>MRN</th><th>Checked in</th><th>Status</th></tr></thead><tbody id="qBody"></tbody></table></div>
+       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="mbtn p" id="next" type="button">Call next</button>
+        <button class="mbtn" id="skip" type="button">Mark no-show</button>
+        <button class="mbtn" id="reset" type="button">Reset demo</button>
+       </div>
+      </div>
+     </div></div>
+    <p class="cap"><b>Receptionist · queue console.</b> Two receptionists pressing Call next at the same moment advance the queue once: the update is conditional on the token's current status.</p>
+   </div>
+
+   <div class="wide">
+    <div class="win"><div class="wbar"><i></i><i></i><i></i><span>app.medibranch.test/lab/board</span></div>
+     <div class="wbody">
+      <div class="side"><b>Medibranch</b><div>Orders</div><div class="on">Sample board</div><div>Result entry</div><div>Approvals</div><div>Test catalog</div></div>
+      <div class="main">
+       <div class="mtop"><h4>Lab · Dhanmondi · today</h4><span><span class="chip c-red">3 past due time</span> <span class="chip">41 open</span></span></div>
+       <div class="scroll"><div class="kan" id="kan"></div></div>
+      </div>
+     </div></div>
+    <p class="cap"><b>Lab technician and pathologist.</b> Each card is one barcoded sample. Past-due cards come from each test's turnaround time; a result entered by one person can only be approved by another.</p>
+   </div>
+
+   <div class="wide">
+    <div class="win"><div class="wbar"><i></i><i></i><i></i><span>app.medibranch.test/billing/INV-DH-2026-08812</span></div>
+     <div class="wbody">
+      <div class="side"><b>Medibranch</b><div>Today's queue</div><div>Patients</div><div class="on">Billing</div><div>Refunds</div><div>Day close</div></div>
+      <div class="main">
+       <div class="mtop"><h4>Invoice INV-DH-2026-08812</h4><span class="chip c-late">Partially paid</span></div>
+       <div class="inv">
+        <div>
+         <div class="scroll"><table><thead><tr><th>Item</th><th>Type</th><th style="text-align:right">Amount</th></tr></thead><tbody>
+          <tr><td>Consultation · Dr. F. Rahman</td><td>Consultation</td><td style="text-align:right">৳800</td></tr>
+          <tr><td>Lipid profile</td><td>Lab test</td><td style="text-align:right">৳1,200</td></tr>
+          <tr><td>ECG</td><td>Lab test</td><td style="text-align:right">৳600</td></tr>
+          <tr><td>HbA1c</td><td>Lab test</td><td style="text-align:right">৳1,100</td></tr>
+         </tbody></table></div>
+         <h5 style="margin:14px 0 6px;font-size:13px;color:#5b6275">Payment ledger (append-only)</h5>
+         <div class="scroll"><table><thead><tr><th>When</th><th>Kind</th><th>Method</th><th style="text-align:right">Amount</th></tr></thead><tbody>
+          <tr><td>29 Dec 10:14</td><td><span class="chip c-done">Payment</span></td><td>Cash · Rina A.</td><td style="text-align:right">৳2,000</td></tr>
+          <tr><td>29 Dec 10:52</td><td><span class="chip c-red">Refund</span></td><td>Cash · HbA1c cancelled</td><td style="text-align:right">−৳990</td></tr>
+          <tr><td>29 Dec 11:05</td><td><span class="chip c-done">Payment</span></td><td>Mobile banking</td><td style="text-align:right">৳500</td></tr>
+         </tbody></table></div>
+        </div>
+        <div class="tot">
+         <div><span>Subtotal</span><span>৳3,700</span></div>
+         <div><span>Discount 10% (senior citizen)</span><span>−৳370</span></div>
+         <div style="font-size:12px;color:#5b6275;display:block">Approved by M. Chowdhury, branch manager</div>
+         <div><span>HbA1c cancelled</span><span>−৳990</span></div>
+         <div><b>Total</b><b>৳2,340</b></div>
+         <div><span>Net paid</span><span>৳1,510</span></div>
+         <div class="due"><span>Due</span><span>৳830</span></div>
+         <button class="mbtn p" type="button" style="width:100%;margin-top:10px">Take payment</button>
+        </div>
+       </div>
+      </div>
+     </div></div>
+    <p class="cap"><b>Cashier.</b> The refund is a new negative row, never an edit, so the day's cash count always matches the ledger. Discounts above the cashier's limit need a manager's approval, which is recorded.</p>
+   </div>
+
+   <div class="wide">
+    <div class="win"><div class="wbar"><i></i><i></i><i></i><span>app.medibranch.test/management</span></div>
+     <div class="wbody">
+      <div class="side"><b>Medibranch</b><div class="on">Overview</div><div>Branches</div><div>Doctors</div><div>Lab turnaround</div><div>Audit log</div></div>
+      <div class="main">
+       <div class="mtop"><h4>All branches · today, 3:40 PM</h4><span class="live">Live</span></div>
+       <div class="kpis">
+        <div class="kpi"><b>1,284</b><span>Patients seen</span></div>
+        <div class="kpi"><b>18 min</b><span>Average wait</span></div>
+        <div class="kpi"><b>92%</b><span>Reports on time</span></div>
+        <div class="kpi"><b>৳14.6 lakh</b><span>Collected</span></div>
+       </div>
+       <div id="branches"></div>
+       <p style="font-size:12px;color:#5b6275;margin:8px 0 0">Blue: patients seen. Teal: lab reports delivered. Figures are fictional.</p>
+      </div>
+     </div></div>
+    <p class="cap"><b>Management.</b> Read from a reporting view refreshed every few minutes, so dashboards never slow down the front desk.</p>
+   </div>
+
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="build">
+ <div class="in">
+  <h2>How to build it, in this order</h2>
+  <p>Within the required stack, each extra piece below earns its place by solving one of the problems above.</p>
+  <div class="stack-g" id="tech"></div>
+  <h3>Making the ER diagram and mockups yourself</h3>
+  <p><b>ER diagram:</b> copy the DBML script below into <a href="https://dbdiagram.io">dbdiagram.io</a>. It draws the diagram automatically, and its export menu gives you PNG or PDF for your submission and PostgreSQL DDL as a starting migration. <b>Mock UI:</b> sketch the six screens above in Figma (free plan) or Excalidraw, then build them as real Next.js pages; reviewers care more about the working app than polished mockups.</p>
+  <h3 style="margin-top:22px">Build plan</h3>
+  <div class="road" id="road"></div>
+  <h3>Repository layout</h3>
+  <div class="codebox"><pre>diagnostic-center/
+├─ apps/
+│  ├─ web/                Next.js: patient portal, staff console, queue TV screen
+│  ├─ api/                NestJS: one module per domain
+│  │  └─ src/modules/  auth · branches · patients · scheduling · queue · lab · billing · audit · notifications
+│  └─ worker/             BullMQ jobs: slot generation, hold expiry, outbox relay, reminders
+├─ packages/
+│  ├─ db/                 Prisma schema, migrations, raw SQL for partial indexes and triggers, seed data
+│  └─ shared/             zod schemas and types shared by web and api
+├─ docker-compose.yml     postgres + redis for local development
+└─ .github/workflows/     lint, test, concurrency test, deploy</pre></div>
+ </div>
+</section>
+
+<section class="band" id="dbml">
+ <div class="in">
+  <div class="cbar"><h2 style="margin:0">DBML script for dbdiagram.io</h2><button class="btn pri2" id="copy" type="button">Copy DBML</button></div>
+  <p>Paste into dbdiagram.io to regenerate the diagram, then use Export → PostgreSQL for the DDL. Partial indexes, CHECK constraints and triggers from the integrity rules go in a raw SQL migration afterwards.</p>
+  <div class="codebox"><pre id="dbmltext">// Medibranch: multi-branch healthcare and diagnostics
+// Identity and access
+Table branches {
+  id uuid [pk]
+  code varchar(10) [unique, not null]
+  name varchar [not null]
+  address text
+  timezone varchar [default: 'Asia/Dhaka']
+  is_active boolean [default: true]
+}
+Table users {
+  id uuid [pk]
+  email varchar [unique, not null]
+  password_hash text [not null]
+  full_name varchar [not null]
+  status varchar [note: 'active | locked | disabled']
+  mfa_enabled boolean [default: false]
+  last_login_at timestamptz
+}
+Table roles {
+  id smallint [pk]
+  name varchar [unique, note: 'admin, manager, receptionist, doctor, lab_tech, pathologist, cashier, patient']
+  permissions jsonb
+}
+Table user_roles {
+  id uuid [pk]
+  user_id uuid [not null, ref: > users.id]
+  role_id smallint [not null, ref: > roles.id]
+  branch_id uuid [ref: > branches.id, note: 'NULL = all branches']
+  indexes { (user_id, role_id, branch_id) [unique] }
+}
+
+// Scheduling and queue
+Table specialties {
+  id smallint [pk]
+  name varchar [unique]
+}
+Table doctors {
+  id uuid [pk]
+  user_id uuid [unique, not null, ref: - users.id]
+  specialty_id smallint [ref: > specialties.id]
+  license_no varchar [unique, not null]
+  consult_fee numeric(10,2) [not null]
+  avg_consult_min smallint [default: 10]
+}
+Table doctor_schedules {
+  id uuid [pk]
+  doctor_id uuid [not null, ref: > doctors.id]
+  branch_id uuid [not null, ref: > branches.id]
+  weekday smallint [note: '0 = Sunday']
+  start_time time
+  end_time time
+  slot_minutes smallint
+  effective_from date
+  effective_to date
+}
+Table schedule_exceptions {
+  id uuid [pk]
+  doctor_id uuid [not null, ref: > doctors.id]
+  branch_id uuid [not null, ref: > branches.id]
+  on_date date [not null]
+  kind varchar [note: 'cancelled | delayed | shortened']
+  new_start time
+  new_end time
+  reason text
+  created_by uuid [ref: > users.id]
+}
+Table appointment_slots {
+  id uuid [pk]
+  doctor_id uuid [not null, ref: > doctors.id]
+  branch_id uuid [not null, ref: > branches.id]
+  start_at timestamptz [not null]
+  end_at timestamptz [not null]
+  status varchar [note: 'open | held | booked | blocked']
+  held_by uuid [ref: > patients.id]
+  held_until timestamptz
+  version int [default: 0]
+  indexes { (doctor_id, start_at) [unique] }
+}
+Table appointments {
+  id uuid [pk]
+  slot_id uuid [not null, ref: > appointment_slots.id]
+  patient_id uuid [not null, ref: > patients.id]
+  status varchar [note: 'booked | checked_in | in_consult | completed | no_show | cancelled']
+  serial_no int
+  channel varchar [note: 'web | reception | phone']
+  idempotency_key varchar [unique]
+  booked_by uuid [ref: > users.id]
+  version int [default: 0]
+  Note: 'Partial unique index: one active appointment per slot'
+}
+Table queue_tokens {
+  id uuid [pk]
+  appointment_id uuid [unique, not null, ref: - appointments.id]
+  doctor_id uuid [not null, ref: > doctors.id]
+  queue_date date [not null]
+  token_no int [not null]
+  status varchar [note: 'waiting | called | serving | done | skipped']
+  checked_in_at timestamptz
+  called_at timestamptz
+  completed_at timestamptz
+  indexes { (doctor_id, queue_date, token_no) [unique] }
+}
+
+// Patients and clinical
+Table patients {
+  id uuid [pk]
+  mrn varchar [unique, not null, note: 'one ID across all branches']
+  full_name varchar [not null]
+  dob date
+  gender varchar
+  phone varchar
+  email varchar
+  user_id uuid [ref: - users.id, note: 'portal login, optional']
+  reg_branch_id uuid [ref: > branches.id]
+  version int [default: 0]
+}
+Table encounters {
+  id uuid [pk]
+  appointment_id uuid [unique, ref: - appointments.id]
+  patient_id uuid [not null, ref: > patients.id]
+  doctor_id uuid [not null, ref: > doctors.id]
+  diagnosis text
+  notes text
+  follow_up_on date
+}
+
+// Diagnostics
+Table test_catalog {
+  id uuid [pk]
+  code varchar [unique, not null]
+  name varchar [not null]
+  sample_type varchar [note: 'blood | urine | imaging | other']
+  price numeric(10,2) [not null]
+  tat_hours smallint [note: 'promised turnaround']
+}
+Table lab_orders {
+  id uuid [pk]
+  patient_id uuid [not null, ref: > patients.id]
+  branch_id uuid [not null, ref: > branches.id]
+  encounter_id uuid [ref: > encounters.id, note: 'NULL for walk-in tests']
+  invoice_id uuid [ref: > invoices.id]
+  priority varchar [note: 'routine | urgent']
+  status varchar [note: 'ordered | in_progress | completed | cancelled']
+}
+Table lab_order_items {
+  id uuid [pk]
+  lab_order_id uuid [not null, ref: > lab_orders.id]
+  test_id uuid [not null, ref: > test_catalog.id]
+  price numeric(10,2) [note: 'copied at order time']
+  status varchar
+  due_at timestamptz
+}
+Table samples {
+  id uuid [pk]
+  barcode varchar [unique, not null]
+  lab_order_id uuid [not null, ref: > lab_orders.id]
+  sample_type varchar
+  status varchar [note: 'collected | received | processing | rejected']
+  collected_at timestamptz
+  received_at timestamptz
+  reject_reason text
+}
+Table lab_results {
+  id uuid [pk]
+  order_item_id uuid [unique, not null, ref: - lab_order_items.id]
+  values jsonb
+  status varchar [note: 'draft | pending_approval | approved | amended']
+  entered_by uuid [ref: > users.id]
+  approved_by uuid [ref: > users.id, note: 'CHECK approved_by <> entered_by']
+  approved_at timestamptz
+  version int [default: 0]
+}
+Table reports {
+  id uuid [pk]
+  lab_order_id uuid [not null, ref: > lab_orders.id]
+  version_no int [not null]
+  file_key varchar [note: 'object storage key, served via signed URL']
+  checksum varchar
+  published_at timestamptz
+  indexes { (lab_order_id, version_no) [unique] }
+}
+
+// Billing
+Table invoices {
+  id uuid [pk]
+  invoice_no varchar [unique, not null]
+  patient_id uuid [not null, ref: > patients.id]
+  branch_id uuid [not null, ref: > branches.id]
+  total numeric(12,2) [not null]
+  discount numeric(12,2) [default: 0]
+  discount_approved_by uuid [ref: > users.id]
+  paid_amount numeric(12,2) [default: 0]
+  due_amount numeric(12,2) [note: 'generated: total - paid_amount']
+  status varchar [note: 'draft | issued | partially_paid | paid | void']
+  version int [default: 0]
+}
+Table invoice_items {
+  id uuid [pk]
+  invoice_id uuid [not null, ref: > invoices.id]
+  item_type varchar [note: 'consultation | lab_test']
+  ref_id uuid
+  description varchar
+  amount numeric(12,2) [not null]
+}
+Table payments {
+  id uuid [pk]
+  invoice_id uuid [not null, ref: > invoices.id]
+  kind varchar [note: 'payment | refund']
+  amount numeric(12,2) [not null, note: 'refunds stored negative']
+  method varchar [note: 'cash | card | mobile_banking']
+  idempotency_key varchar [unique]
+  received_by uuid [ref: > users.id]
+  created_at timestamptz
+}
+
+// Platform
+Table audit_logs {
+  id bigserial [pk]
+  actor_id uuid [ref: > users.id]
+  branch_id uuid [ref: > branches.id]
+  action varchar [note: 'create | update | delete | view | login']
+  entity_type varchar
+  entity_id uuid
+  before jsonb
+  after jsonb
+  reason text
+  request_id uuid
+  created_at timestamptz
+}
+Table outbox_events {
+  id bigserial [pk]
+  aggregate varchar
+  aggregate_id uuid
+  event_type varchar [note: 'appointment.booked, schedule.changed, report.published ...']
+  payload jsonb
+  created_at timestamptz
+  processed_at timestamptz
+}
+Table notifications {
+  id uuid [pk]
+  patient_id uuid [ref: > patients.id]
+  channel varchar [note: 'sms | email | in_app']
+  template varchar
+  status varchar [note: 'queued | sent | failed']
+  attempts smallint [default: 0]
+  next_try_at timestamptz
+  sent_at timestamptz
+}</pre></div>
+ </div>
+</section>
+
+<footer class="band"><div class="in small">Blueprint for a fictional multi-branch diagnostic center. All patient, doctor and financial data shown is invented.</div></footer>
+
+<script>
+{
+const W=210,X=i=>20+i*254;
+const DOM={
+ id:{n:'Identity & access',c:'#64748b'},
+ sch:{n:'Scheduling & queue',c:'var(--cob)'},
+ pat:{n:'Patients & clinical',c:'var(--coral)'},
+ lab:{n:'Diagnostics',c:'#0d8a8a'},
+ bil:{n:'Billing',c:'#c27c0e'},
+ plt:{n:'Platform: audit & messaging',c:'#db2777'}
+};
+const E=[
+ ['users','id',0,80,'id|PK,email|UK,password_hash,full_name,status,mfa_enabled,last_login_at','Staff and patient logins. One person, one account, many roles.'],
+ ['user_roles','id',0,280,'id|PK,user_id|FK,role_id|FK,branch_id|FK · null=all','Grants a role at one branch (or all). A receptionist in Uttara cannot see Mirpur\'s queue.'],
+ ['roles','id',0,420,'id|PK,name|UK,permissions','Role catalogue with a permission list checked by an API guard on every request.'],
+ ['branches','id',0,545,'id|PK,code|UK,name,address,timezone,is_active','Each physical center. Operational rows carry branch_id so data can be scoped and reported per branch.'],
+ ['doctors','sch',1,80,'id|PK,user_id|FK · 1:1,specialty_id|FK,license_no|UK,consult_fee,avg_consult_min','Doctor profile on top of a user account. avg_consult_min feeds the queue ETA.'],
+ ['specialties','sch',1,260,'id|PK,name|UK','Cardiology, Medicine, Gynaecology... used for search and filtering.'],
+ ['doctor_schedules','sch',1,365,'id|PK,doctor_id|FK,branch_id|FK,weekday,start_time,end_time,slot_minutes,effective_from','Recurring weekly template. A nightly job turns it into concrete slots 30 days ahead.'],
+ ['schedule_exceptions','sch',1,580,'id|PK,doctor_id|FK,branch_id|FK,on_date,kind,new_start,reason,created_by|FK → users','One-off change: cancelled, delayed or shortened. Saving it blocks the slots and notifies every affected patient.'],
+ ['appointment_slots','sch',2,80,'id|PK,doctor_id|FK,branch_id|FK,start_at,end_at,status,held_until,version','The unit that gets booked. Unique on (doctor_id, start_at). Status open, held, booked or blocked.'],
+ ['appointments','sch',2,295,'id|PK,slot_id|FK,patient_id|FK,status,serial_no,channel,idempotency_key|UK,booked_by|FK → users,version','A patient\'s booking for a slot. History is kept: a cancelled row stays, and a new one can take the slot.'],
+ ['queue_tokens','sch',2,530,'id|PK,appointment_id|FK · 1:1,doctor_id|FK,queue_date,token_no,status,called_at,completed_at','Created at check-in. Drives the live queue screen, the patient\'s phone and the ETA.'],
+ ['patients','pat',3,80,'id|PK,mrn|UK,full_name,dob,gender,phone,email,user_id|FK → users,reg_branch_id|FK → branches,version','One record per person for the whole network, found by MRN or phone at any branch. No re-registration.'],
+ ['encounters','pat',3,335,'id|PK,appointment_id|FK · 1:1,patient_id|FK,doctor_id|FK,diagnosis,notes,follow_up_on','What happened in the consultation. Can order tests and set a follow-up date that triggers a reminder.'],
+ ['lab_orders','lab',4,80,'id|PK,patient_id|FK,branch_id|FK,encounter_id|FK,invoice_id|FK,priority,status','A request for one or more tests, from a doctor or a walk-in patient.'],
+ ['lab_order_items','lab',4,280,'id|PK,lab_order_id|FK,test_id|FK,price,status,due_at','One test inside an order. Price is copied so later catalog changes never rewrite old bills; due_at comes from the TAT.'],
+ ['test_catalog','lab',4,460,'id|PK,code|UK,name,sample_type,price,tat_hours','Tests offered, with price and promised turnaround.'],
+ ['samples','lab',5,80,'id|PK,barcode|UK,lab_order_id|FK,sample_type,status,collected_at,received_at,reject_reason','The physical tube or specimen, tracked by barcode from collection to processing. Rejection triggers re-collection.'],
+ ['lab_results','lab',5,295,'id|PK,order_item_id|FK · 1:1,values,status,entered_by|FK → users,approved_by|FK → users,approved_at,version','Maker-checker: entered by a technologist, approved by a pathologist who must be a different person.'],
+ ['reports','lab',5,510,'id|PK,lab_order_id|FK,version_no,file_key,checksum,published_at','Immutable published PDF. An amendment creates version 2; the patient always sees the latest, auditors see all.'],
+ ['invoices','bil',6,80,'id|PK,invoice_no|UK,patient_id|FK,branch_id|FK,total,discount,paid_amount,due_amount,status,version','Bill for a visit. due_amount is a generated column, so it can never drift from payments.'],
+ ['invoice_items','bil',6,335,'id|PK,invoice_id|FK,item_type,ref_id,description,amount','Lines: consultation fee or a lab test, pointing back to the source row.'],
+ ['payments','bil',6,515,'id|PK,invoice_id|FK,kind,amount,method,idempotency_key|UK,received_by|FK → users,created_at','Append-only ledger. Refunds are negative rows. A retried request with the same key is ignored.'],
+ ['audit_logs','plt',1,820,'id|PK,actor_id|FK → users,branch_id|FK,action,entity_type,entity_id,before,after,reason,request_id,created_at','Who changed what, from what, to what, and why. The app\'s database user can insert but never update or delete here.'],
+ ['outbox_events','plt',3,820,'id|PK,aggregate,aggregate_id,event_type,payload,created_at,processed_at','Written in the same transaction as the business change. A worker relays each event to sockets and notifications, so nothing is lost if a step fails.'],
+ ['notifications','plt',4,820,'id|PK,patient_id|FK → patients,channel,template,status,attempts,next_try_at,sent_at','SMS, email and in-app messages with retry and backoff. Simulated gateway in the demo.']
+].map(([id,d,c,y,cols,why])=>{const r=cols.split(',').map(s=>s.split('|'));return{id,d,x:X(c),y,r,why,h:38+r.length*18}});
+const B={};E.forEach(e=>B[e.id]=e);
+/* [child, column, parent, route, lane, flags(o=optional,1=one-to-one), childXoff, parentXoff] */
+const RL=[
+ ['user_roles','user_id','users','l',8],
+ ['user_roles','role_id','roles','l',8],
+ ['user_roles','branch_id','branches','l',14,'o'],
+ ['doctors','user_id','users','h',22,'1'],
+ ['doctor_schedules','branch_id','branches','h',12],
+ ['schedule_exceptions','branch_id','branches','h',12],
+ ['audit_logs','actor_id','users','h',34,'o'],
+ ['appointment_slots','doctor_id','doctors','h',12],
+ ['doctors','specialty_id','specialties','r',12],
+ ['doctor_schedules','doctor_id','doctors','r',26],
+ ['schedule_exceptions','doctor_id','doctors','r',26],
+ ['appointments','slot_id','appointment_slots','r',10],
+ ['queue_tokens','appointment_id','appointments','r',18,'1'],
+ ['appointments','patient_id','patients','h',34],
+ ['encounters','appointment_id','appointments','h',26,'1o'],
+ ['encounters','patient_id','patients','r',8],
+ ['lab_orders','patient_id','patients','h',18],
+ ['lab_orders','encounter_id','encounters','h',30,'o'],
+ ['samples','lab_order_id','lab_orders','h',10],
+ ['reports','lab_order_id','lab_orders','h',10],
+ ['lab_order_items','lab_order_id','lab_orders','r',10],
+ ['lab_results','order_item_id','lab_order_items','h',24,'1'],
+ ['lab_order_items','test_id','test_catalog','r',34],
+ ['invoice_items','invoice_id','invoices','r',12],
+ ['payments','invoice_id','invoices','r',12],
+ ['invoices','patient_id','patients','t',22,'',60,150],
+ ['lab_orders','invoice_id','invoices','t',36,'o',170,120]
+];
+const ry=(e,col)=>{const i=e.r.findIndex(r=>r[0]===col);return e.y+47+Math.max(i,0)*18};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function path([cid,col,pid,rt,ln,fl='',cx,px]){
+ const c=B[cid],p=B[pid],y1=ry(c,col),y2=p.y+47;
+ if(rt==='t'){const x1=c.x+cx,x2=p.x+px;return`M${x1} ${c.y}V${ln}H${x2}V${p.y}`}
+ if(rt==='r'){const x=c.x+W,m=x+ln;return`M${x} ${y1}H${m}V${y2}H${x}`}
+ if(rt==='l'){const x=c.x,m=x-ln;return`M${x} ${y1}H${m}V${y2}H${x}`}
+ let x1,x2,m;
+ if(c.x>p.x){x1=c.x;x2=p.x+W;m=x2+ln}else{x1=c.x+W;x2=p.x;m=x1+ln}
+ return`M${x1} ${y1}H${m}V${y2}H${x2}`;
+}
+const svg=document.getElementById('er');
+let zones='';
+for(const k in DOM){
+ const es=E.filter(e=>e.d===k);
+ const x0=Math.min(...es.map(e=>e.x))-12,y0=Math.min(...es.map(e=>e.y))-32,x1=Math.max(...es.map(e=>e.x+W))+12,y1=Math.max(...es.map(e=>e.y+e.h))+12;
+ zones+=`<rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" rx="14" fill="${DOM[k].c}" fill-opacity=".07" stroke="${DOM[k].c}" stroke-opacity=".35"/><text x="${x0+12}" y="${y0+20}" font-size="13" font-weight="700" fill="${DOM[k].c}" font-family="Space Grotesk,Inter,sans-serif">${DOM[k].n}</text>`;
+}
+const defs=`<defs><marker id="mm" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 6L12 0M0 6L12 6M0 6L12 12" fill="none" stroke="currentColor" stroke-width="1.3"/></marker><marker id="m1" viewBox="0 0 12 12" refX="12" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M5 0V12M8 0V12" fill="none" stroke="currentColor" stroke-width="1.3"/></marker></defs>`;
+const rels=RL.map((r,i)=>{const fl=r[5]||'';return`<path class="rel${fl.includes('o')?' opt':''}" data-c="${r[0]}" data-p="${r[2]}" d="${path(r)}" marker-start="url(#${fl.includes('1')?'m1':'mm'})" marker-end="url(#m1)"/>`}).join('');
+const ents=E.map(e=>{
+ const col=DOM[e.d].c;
+ const rows=e.r.map((r,i)=>{const y=e.y+47+i*18;const t=r[1]||'';const isK=/^(PK|UK)/.test(t);return`<text x="${e.x+10}" y="${y+4}" font-size="12"${t==='PK'?' font-weight="700"':''}>${esc(r[0])}</text>${t?`<text x="${e.x+W-10}" y="${y+4}" font-size="10.5" text-anchor="end" fill="${isK?'var(--coral)':'var(--mut)'}" font-weight="${isK?700:500}">${esc(t)}</text>`:''}`}).join('');
+ return`<g class="ent" data-id="${e.id}" tabindex="0" role="button" aria-label="${e.id} table"><rect class="box" x="${e.x}" y="${e.y}" width="${W}" height="${e.h}" rx="8" fill="var(--card)" stroke="${col}" stroke-opacity=".6"/><path d="M${e.x} ${e.y+8}a8 8 0 0 1 8-8h${W-16}a8 8 0 0 1 8 8v22h-${W}z" fill="${col}"/><text x="${e.x+10}" y="${e.y+20}" font-size="13.5" font-weight="700" fill="#fff" font-family="Space Grotesk,Inter,sans-serif">${e.id}</text>${rows}</g>`;
+}).join('');
+svg.innerHTML=defs+zones+rels+`<g fill="currentColor" font-family="Inter,system-ui,sans-serif">${ents}</g>`;
+
+const info=document.getElementById('info');
+function pick(id){
+ svg.classList.toggle('sel',!!id);
+ const rel=new Set([id]);
+ svg.querySelectorAll('.rel').forEach(p=>{const on=p.dataset.c===id||p.dataset.p===id;p.classList.toggle('on',on);if(on){rel.add(p.dataset.c);rel.add(p.dataset.p)}});
+ svg.querySelectorAll('.ent').forEach(g=>g.classList.toggle('on',rel.has(g.dataset.id)));
+ if(!id){info.innerHTML='<span class="small">Select a table to see what it stores and why it exists.</span>';return}
+ const e=B[id];
+ const out=RL.filter(r=>r[0]===id).map(r=>r[2]),inn=RL.filter(r=>r[2]===id).map(r=>r[0]);
+ info.innerHTML=`<h3>${esc(id)} <span class="small">· ${esc(DOM[e.d].n)}</span></h3><p style="margin:0 0 6px">${esc(e.why)}</p><div class="small">${out.length?'Points to: <b>'+out.map(esc).join(', ')+'</b>. ':''}${inn.length?'Referenced by: <b>'+inn.map(esc).join(', ')+'</b>.':''}</div>`;
+}
+svg.addEventListener('click',ev=>{const g=ev.target.closest('.ent');pick(g?g.dataset.id:null)});
+svg.addEventListener('keydown',ev=>{const g=ev.target.closest('.ent');if(g&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();pick(g.dataset.id)}});
+document.getElementById('clr').onclick=()=>pick(null);
+const fit=document.getElementById('fit');
+fit.onclick=()=>{const f=svg.classList.toggle('fit');fit.textContent=f?'Actual size':'Fit to width'};
+
+/* relationships table */
+const REL=[
+ ['branches','user_roles','1 : N','branch_id (nullable)','RESTRICT','A role is granted per branch; NULL means all branches, for managers and auditors.'],
+ ['users','user_roles','1 : N','user_id','CASCADE','A doctor who also manages a branch holds two roles. Removing a login removes only its grants.'],
+ ['roles','user_roles','1 : N','role_id','RESTRICT','Permissions live on the role, so changing a role updates everyone who holds it.'],
+ ['users','doctors','1 : 1','user_id UNIQUE','RESTRICT','Doctor details extend a user account instead of duplicating login data.'],
+ ['specialties','doctors','1 : N','specialty_id','RESTRICT','Powers search by speciality for patients.'],
+ ['doctors ↔ branches','doctor_schedules','M : N','doctor_id, branch_id','RESTRICT','A doctor works at several branches on different days; the schedule row is the join.'],
+ ['doctors','schedule_exceptions','1 : N','doctor_id','RESTRICT','Keeps the weekly template intact while recording one-off changes with a reason and author.'],
+ ['doctors','appointment_slots','1 : N','doctor_id, UNIQUE(doctor_id, start_at)','RESTRICT','A doctor cannot have two slots at the same instant, across all branches.'],
+ ['appointment_slots','appointments','1 : N (one active)','slot_id + partial unique index','RESTRICT','History of cancellations is kept while only one live booking per slot is possible.'],
+ ['patients','appointments','1 : N','patient_id','RESTRICT','Full visit history for a patient across every branch.'],
+ ['appointments','queue_tokens','1 : 0..1','appointment_id UNIQUE','RESTRICT','A token exists only after check-in; no-shows never get one, so the queue shows real people.'],
+ ['appointments','encounters','1 : 0..1','appointment_id UNIQUE (nullable)','RESTRICT','One consultation record per visit; nullable so walk-ins can still be recorded.'],
+ ['patients','encounters','1 : N','patient_id','RESTRICT','Doctors see past diagnoses from any branch.'],
+ ['patients','lab_orders','1 : N','patient_id','RESTRICT','All previous reports available online, no trip to the counter.'],
+ ['encounters','lab_orders','1 : N (optional)','encounter_id (nullable)','SET NULL','Doctor-ordered tests link to the consultation; walk-in tests have none.'],
+ ['lab_orders','lab_order_items','1 : N','lab_order_id','RESTRICT','One visit, several tests, each with its own status and due time.'],
+ ['test_catalog','lab_order_items','1 : N','test_id','RESTRICT','Price copied at order time, so editing the catalog never changes old bills.'],
+ ['lab_orders','samples','1 : N','lab_order_id','RESTRICT','One order can need a blood tube and a urine sample, each tracked by barcode.'],
+ ['lab_order_items','lab_results','1 : 0..1','order_item_id UNIQUE','RESTRICT','Exactly one result per test, with its own approval trail.'],
+ ['lab_orders','reports','1 : N (versions)','lab_order_id, UNIQUE(lab_order_id, version_no)','RESTRICT','Amended reports add a version; the published original is never overwritten.'],
+ ['invoices','lab_orders','1 : N','invoice_id (nullable)','RESTRICT','Tests are billed before processing; an unpaid order can be held by policy.'],
+ ['patients','invoices','1 : N','patient_id','RESTRICT','Outstanding balance per patient across branches.'],
+ ['invoices','invoice_items','1 : N','invoice_id','CASCADE (draft only)','Lines can be removed only while the invoice is a draft; issued invoices are locked.'],
+ ['invoices','payments','1 : N','invoice_id','RESTRICT','Partial payments and refunds are separate ledger rows that always add up.'],
+ ['users','audit_logs','1 : N','actor_id','RESTRICT','Every change is attributable to a person, even after they leave.'],
+ ['patients','notifications','1 : N','patient_id','RESTRICT','Shows what each patient was told and when, which settles "nobody told me" disputes.']
+];
+document.querySelector('#reltable tbody').innerHTML=REL.map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td class="card">${r[2]}</td><td><code>${r[3]}</code></td><td>${r[4]}</td><td>${r[5]}</td></tr>`).join('');
+
+/* integrity rules */
+const RU=[
+ ['"Multiple patients received appointments for the same slot"','Book in one conditional update','The booking flips the slot from open to booked only if it is still open (or held by this patient). Zero rows updated means someone else got it first: the API returns 409 and the UI offers the next free slot. The partial unique index catches anything that slips past.',
+`UPDATE appointment_slots
+   SET status='booked', version=version+1
+ WHERE id=$1 AND (status='open'
+    OR (status='held' AND held_by=$2
+        AND held_until > now()));
+-- 0 rows -> 409 Conflict
+
+CREATE UNIQUE INDEX one_live_booking
+  ON appointments(slot_id)
+  WHERE status <> 'cancelled';`],
+ ['"Patients travel only to find the doctor unavailable"','Slots are generated, exceptions block them','A nightly job expands doctor_schedules into slots for 30 days. Saving a schedule_exception blocks affected slots, cancels their appointments and writes one outbox event per patient, all in one transaction.',
+`BEGIN;
+INSERT INTO schedule_exceptions ...;
+UPDATE appointment_slots SET status='blocked'
+ WHERE doctor_id=$1 AND start_at::date=$2;
+UPDATE appointments SET status='cancelled' ...
+ RETURNING patient_id;   -- feed outbox
+INSERT INTO outbox_events ...;
+COMMIT;`],
+ ['"Records modified unintentionally by simultaneous editors"','Optimistic locking with a version column','patients, appointments, lab_results and invoices carry version. An update must quote the version it read; if someone saved first, the update hits zero rows and the user sees the newer data to merge, instead of silently overwriting it.',
+`UPDATE patients
+   SET phone=$2, version=version+1
+ WHERE id=$1 AND version=$3;
+-- 0 rows -> 409, return latest copy`],
+ ['"Operation fails halfway through"','Transactional outbox and idempotency keys','Business change and its event are committed together, so an SMS is never sent for a booking that rolled back, and never lost for one that committed. Booking and payment requests carry an Idempotency-Key header; a retry after a timeout returns the first result instead of charging twice.',
+`-- worker, every second
+SELECT * FROM outbox_events
+ WHERE processed_at IS NULL
+ ORDER BY id
+ FOR UPDATE SKIP LOCKED LIMIT 50;`],
+ ['"Management cannot tell who made changes and why"','Append-only audit trail','A NestJS interceptor writes before/after snapshots in the same transaction as the change. Discounts, result amendments and refunds require a reason. Viewing a patient\'s report is logged too. The application\'s database role cannot alter history.',
+`REVOKE UPDATE, DELETE ON audit_logs
+  FROM app_user;
+ALTER TABLE lab_results ADD CONSTRAINT
+  maker_checker CHECK
+  (approved_by IS NULL
+   OR approved_by <> entered_by);`],
+ ['"Partial payments, outstanding balances and refunds"','Money is a ledger, never a running edit','Amounts are numeric(12,2), never floats. Payments are inserted, never updated; a refund is a negative row with a reason and approver. paid_amount is recomputed in the same transaction and due_amount is a generated column, so the balance cannot drift.',
+`due_amount numeric(12,2)
+  GENERATED ALWAYS AS
+  (total - discount - paid_amount) STORED,
+CHECK (paid_amount <= total - discount)`],
+ ['"Concerns about privacy and unauthorized access"','Server-side RBAC, branch scope and signed report links','Every request passes a role guard and a branch scope filter in the service layer; the client never decides access. Patients can only read their own records. Report PDFs live in object storage and are served through links that expire in 10 minutes. Passwords use argon2; staff accounts lock after repeated failures.',
+`@Roles('lab_tech','pathologist')
+@BranchScoped()
+@Patch('results/:id')
+update(@Param('id') id, @Body() dto,
+       @User() user) { ... }`]
+];
+document.getElementById('rules').innerHTML=RU.map(r=>`<div class="rule"><div class="prob">${esc(r[0])}</div><h3>${esc(r[1])}</h3><p>${esc(r[2])}</p><pre>${esc(r[3])}</pre></div>`).join('');
+
+/* lifecycles */
+const FL=[
+ ['Appointment',['booked','checked_in','in_consult','completed'],['cancelled','no_show','rescheduled'],'No-show is set automatically 20 minutes after the slot if the patient never checked in; that frees the queue and counts toward the doctor\'s real attendance figures.'],
+ ['Slot',['open','held (5 min)','booked'],['blocked','hold expired → open'],'A hold stops two people completing checkout for the same slot at once. A sweeper job releases expired holds; reads treat an expired hold as open.'],
+ ['Queue token',['waiting','called','serving','done'],['skipped','recalled'],'Skipped patients can be recalled once. Every change is pushed to the room for that doctor and day over Socket.IO.'],
+ ['Sample and result',['collected','received','processing','result entered','approved','published'],['rejected → re-collect','amended → new report version'],'Publishing a report writes a report.published event, which sends the patient an SMS and makes the PDF available in their portal.'],
+ ['Invoice',['draft','issued','partially_paid','paid'],['void','refunded'],'Issued invoices are locked: changes happen only through new payment or refund rows.']
+];
+document.getElementById('flows').innerHTML=FL.map(f=>`<div class="flow"><h3>${f[0]}</h3><div class="steps">${f[1].map(s=>`<span class="st main">${s}</span>`).join('<span class="arr">→</span>')}<span class="arr" style="margin-left:8px">also:</span>${f[2].map(s=>`<span class="st bad">${s}</span>`).join('')}</div><p class="small">${esc(f[3])}</p></div>`).join('');
+
+/* booking mock */
+const days=[['Tue','29',1],['Wed','30',0],['Thu','31',0],['Fri','1',-1],['Sat','2',0]];
+document.getElementById('days').innerHTML=days.map(d=>`<div class="day${d[2]===1?' on':''}${d[2]===-1?' off':''}">${d[0]}<b>${d[1]}</b></div>`).join('');
+const slotT=['5:00','5:12','5:24','5:36','5:48','6:00','6:12','6:24','6:36','6:48','7:00','7:12'];
+const slotS=['taken','taken','taken','taken','held','taken','','taken','','held','',''];
+let mine=-1,timer=null,left=0;
+const slotsEl=document.getElementById('slots'),holdEl=document.getElementById('hold'),bookEl=document.getElementById('book');
+function drawSlots(){
+ slotsEl.innerHTML=slotT.map((t,i)=>{const s=i===mine?'mine':slotS[i];return`<button type="button" class="slot ${s}" data-i="${i}" ${s==='taken'||s==='held'?'disabled':''} aria-label="${t} PM ${s||'open'}">${t} PM</button>`}).join('');
+}
+function tick(){
+ left--;
+ if(left<=0){clearInterval(timer);mine=-1;holdEl.hidden=true;bookEl.disabled=true;bookEl.textContent='Hold expired, choose again';drawSlots();return}
+ holdEl.textContent=`Held for you for ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}. Others see this slot as unavailable.`;
+}
+slotsEl.addEventListener('click',ev=>{
+ const b=ev.target.closest('.slot');if(!b||b.disabled)return;
+ mine=+b.dataset.i;drawSlots();clearInterval(timer);left=300;holdEl.hidden=false;tick();timer=setInterval(tick,1000);
+ bookEl.disabled=false;bookEl.textContent=`Confirm ${slotT[mine]} PM · pay ৳800`;
+});
+bookEl.addEventListener('click',()=>{if(mine<0)return;clearInterval(timer);holdEl.hidden=false;holdEl.textContent=`Booked. Serial 7 for ${slotT[mine]} PM. Confirmation sent by SMS.`;slotS[mine]='taken';mine=-1;bookEl.disabled=true;bookEl.textContent='Booked';drawSlots()});
+drawSlots();
+
+/* queue mock */
+const PEOPLE=[['A-09','Sadia Islam','MB-204118','4:58 PM'],['A-10','Rafiq Uddin','MB-118402','5:05 PM'],['A-11','Nadia Sultana','MB-330915','5:11 PM'],['A-12','Tanvir Ahmed','MB-090233','5:20 PM'],['A-13','Mitu Akter','MB-412760','5:22 PM'],['A-14','You (Arif Hasan)','MB-275509','5:31 PM'],['A-15','Shirin Begum','MB-150087','5:40 PM'],['A-16','Joynal Abedin','MB-361244','5:46 PM']];
+let q;
+function qReset(){q=PEOPLE.map((p,i)=>({p,s:i===0?'serving':'waiting'}))}
+function qDraw(){
+ const lbl={serving:['c-serve','Serving'],waiting:['c-wait','Waiting'],done:['c-done','Done'],skip:['c-red','No-show']};
+ document.getElementById('qBody').innerHTML=q.map(x=>`<tr${x.p[0]==='A-14'?' style="background:#eef2ff"':''}><td><b>${x.p[0]}</b></td><td>${x.p[1]}</td><td>${x.p[2]}</td><td>${x.p[3]}</td><td><span class="chip ${lbl[x.s][0]}">${lbl[x.s][1]}</span></td></tr>`).join('');
+ const si=q.findIndex(x=>x.s==='serving'),me=5;
+ const serve=si>=0?q[si].p[0]:'-';
+ const ahead=si<0?0:q.slice(si,me).filter(x=>x.s==='waiting'||x.s==='serving').length-(si===me?1:0);
+ const a=si>me?0:Math.max(ahead,0);
+ document.getElementById('pServe').textContent=serve;
+ document.getElementById('pAhead').textContent=si===me?'Now':a;
+ const mins=6*60+40-(4-a)*12;
+ document.getElementById('pEta').textContent=si===me?'Go in':si>me||si<0?'Done':`~${Math.floor(mins/60)}:${String(mins%60).padStart(2,'0')}`;
+ document.getElementById('pBar').style.width=Math.min(100,Math.round(((si<0?q.length:si)+1)/(me+1)*100))+'%';
+}
+function adv(mark){
+ const si=q.findIndex(x=>x.s==='serving');if(si<0)return;
+ q[si].s=mark;const n=q.findIndex((x,i)=>i>si&&x.s==='waiting');if(n>=0)q[n].s='serving';qDraw();
+}
+document.getElementById('next').onclick=()=>adv('done');
+document.getElementById('skip').onclick=()=>adv('skip');
+document.getElementById('reset').onclick=()=>{qReset();qDraw()};
+qReset();qDraw();
+
+/* lab board */
+const K=[
+ ['Collected',6,[['Nadia Sultana','DH-BLD-77812','CBC, Lipid profile','',''],['Joynal Abedin','DH-URN-77815','Urine R/E','','']]],
+ ['Received',9,[['Sadia Islam','DH-BLD-77790','HbA1c','',''],['Karim Mia','DH-BLD-77786','Thyroid panel','c-red','Due 2:00 PM']]],
+ ['Processing',14,[['Mitu Akter','DH-BLD-77771','Lipid profile','',''],['Rafiq Uddin','DH-BLD-77768','Serum creatinine','c-red','Due 1:30 PM']]],
+ ['Awaiting approval',7,[['Shirin Begum','DH-BLD-77744','CBC','c-late','Entered by L. Das'],['Tanvir Ahmed','DH-BLD-77739','Liver function','c-red','Due 12:00 PM']]],
+ ['Published',5,[['Arif Hasan','DH-BLD-77702','Lipid profile','c-done','SMS sent 11:42'],['Rehana Parvin','DH-IMG-77698','Chest X-ray','c-done','Viewed online']]]
+];
+document.getElementById('kan').innerHTML=K.map(c=>`<div class="col"><h5><span>${c[0]}</span><span>${c[1]}</span></h5>${c[2].map(k=>`<div class="kc"><b>${k[0]}</b><code>${k[1]}</code><div>${k[2]}</div>${k[4]?`<span class="chip ${k[3]}">${k[4]}</span>`:''}</div>`).join('')}</div>`).join('');
+
+/* management */
+const BR=[['Dhanmondi',512,96],['Uttara',398,91],['Mirpur',374,88]];
+document.getElementById('branches').innerHTML=BR.map(b=>`<div class="brow"><span>${b[0]}</span><div><div class="t"><i style="width:${b[1]/5.5}%"></i></div><div class="t" style="margin-top:3px"><i class="l" style="width:${b[2]}%"></i></div></div><span>${b[1]} · ${b[2]}%</span></div>`).join('');
+
+/* tech */
+const T=[
+ ['Next.js + TypeScript','Patient portal, staff console and a full-screen queue display for the waiting room, from one codebase.'],
+ ['NestJS','Module per domain with guards for roles and branch scope, interceptors for audit, and DTO validation with class-validator.'],
+ ['PostgreSQL 16 + Prisma','Transactions, partial indexes, generated columns and SKIP LOCKED do the integrity work. Raw SQL migrations for what Prisma cannot express.'],
+ ['Socket.IO + Redis adapter','Live queue and slot availability without refreshing; Redis lets several API instances broadcast to the same rooms.'],
+ ['BullMQ workers','Slot generation, hold expiry, no-show marking, outbox relay, reminders and SMS retries, outside the request path.'],
+ ['Simulated SMS, email, storage','A fake gateway that logs messages and can fail on purpose, to show retries. Reports stored as files behind signed links.'],
+ ['Free hosting','Vercel for the web app, Render or Railway for API and worker, Neon or Supabase for Postgres, Upstash for Redis.']
+];
+document.getElementById('tech').innerHTML=T.map(t=>`<div class="tech"><b>${t[0]}</b><span>${t[1]}</span></div>`).join('');
+const RD=[
+ ['Days 1–2','Repo, Docker Compose, Prisma schema from the DBML, migrations, seed script with fictional branches, doctors, patients and tests.'],
+ ['Days 3–4','Auth (JWT access token + httpOnly refresh cookie), roles, branch-scoped guard, audit interceptor.'],
+ ['Days 5–7','Schedules, slot generation, hold and booking with the conditional update; schedule exceptions with outbox notifications.'],
+ ['Days 8–9','Check-in, queue tokens, Socket.IO rooms, patient queue page and waiting-room screen.'],
+ ['Days 10–12','Lab orders, barcoded samples, result entry, maker-checker approval, versioned PDF reports.'],
+ ['Days 13–14','Invoices, payment ledger, refunds, day-close report, management dashboard.'],
+ ['Day 15','Tests: fire 50 parallel bookings at one slot and assert exactly one succeeds; deploy; README explaining each decision.']
+];
+document.getElementById('road').innerHTML=RD.map(r=>`<div><b>${r[0]}</b><span>${r[1]}</span></div>`).join('');
+
+/* copy */
+const cp=document.getElementById('copy');
+cp.onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('dbmltext').textContent);cp.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents(document.getElementById('dbmltext'));const s=getSelection();s.removeAllRanges();s.addRange(r);cp.textContent='Selected, press Ctrl+C'}setTimeout(()=>cp.textContent='Copy DBML',2500)};
+}
+</script>
+</body>
+</html>
