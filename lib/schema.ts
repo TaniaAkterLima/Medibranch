@@ -1,3 +1,6 @@
+/** Raise this whenever SCHEMA or BACKFILL changes. Every statement must be safe to run again. */
+export const SCHEMA_VERSION = 2;
+
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS branches (id serial PRIMARY KEY, code text UNIQUE NOT NULL, name text NOT NULL);
 CREATE TABLE IF NOT EXISTS users (
@@ -55,6 +58,11 @@ CREATE TABLE IF NOT EXISTS lab_orders (
   result text, review_note text, entered_by int REFERENCES users(id), approved_by int REFERENCES users(id), published_at timestamptz,
   due_at timestamptz NOT NULL, version int NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT maker_checker CHECK (approved_by IS NULL OR approved_by <> entered_by));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true;
+CREATE TABLE IF NOT EXISTS report_versions (
+  id serial PRIMARY KEY, lab_order_id int NOT NULL REFERENCES lab_orders(id), version_no int NOT NULL, result text NOT NULL,
+  entered_by int NOT NULL REFERENCES users(id), approved_by int NOT NULL REFERENCES users(id), published_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (lab_order_id, version_no), CHECK (approved_by <> entered_by));
 CREATE TABLE IF NOT EXISTS audit_logs (
   id bigserial PRIMARY KEY, actor_id int REFERENCES users(id), branch_id int REFERENCES branches(id), action text NOT NULL,
   entity text NOT NULL, entity_id int, detail jsonb, reason text, created_at timestamptz NOT NULL DEFAULT now());
@@ -69,4 +77,13 @@ DROP TRIGGER IF EXISTS audit_append_only ON audit_logs;
 CREATE TRIGGER audit_append_only BEFORE UPDATE OR DELETE ON audit_logs FOR EACH ROW EXECUTE FUNCTION reject_change();
 DROP TRIGGER IF EXISTS payments_append_only ON payments;
 CREATE TRIGGER payments_append_only BEFORE UPDATE OR DELETE ON payments FOR EACH ROW EXECUTE FUNCTION reject_change();
+DROP TRIGGER IF EXISTS reports_append_only ON report_versions;
+CREATE TRIGGER reports_append_only BEFORE UPDATE OR DELETE ON report_versions FOR EACH ROW EXECUTE FUNCTION reject_change();
+`;
+
+/** Gives reports published before versions existed their first version. */
+export const BACKFILL = `
+INSERT INTO report_versions (lab_order_id, version_no, result, entered_by, approved_by, published_at)
+SELECT id, 1, result, entered_by, approved_by, published_at FROM lab_orders WHERE status = 'published'
+ON CONFLICT (lab_order_id, version_no) DO NOTHING;
 `;

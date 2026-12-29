@@ -16,7 +16,7 @@ export async function login(email: string, password: string) {
   // The failure counter has to commit, so a bad password is returned rather than thrown inside the transaction.
   const token = await tx(async (t) => {
     const [u] = await t.q('SELECT *, coalesce(locked_until > now(), false) AS locked FROM users WHERE email=$1 FOR UPDATE', [email.toLowerCase()]);
-    if (!u) return null;
+    if (!u || !u.active) return null;
     if (u.locked) throw new HttpError(429, 'Too many attempts. Try again in a minute.');
     if (!verifyPassword(password, u.password_hash)) {
       await t.q(
@@ -46,7 +46,7 @@ export async function currentUser(token?: string): Promise<User | null> {
   const rows = await tx((t) => t.q(
     `SELECT u.id, u.full_name, u.role, u.branch_id, p.id AS patient_id, d.id AS doctor_id
        FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN patients p ON p.user_id=u.id LEFT JOIN doctors d ON d.user_id=u.id
-      WHERE s.token_hash=$1 AND s.expires_at > now()`, [digest(token)]));
+      WHERE s.token_hash=$1 AND s.expires_at > now() AND u.active`, [digest(token)]));
   return (rows[0] as User) ?? null;
 }
 

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { tx, type Tx } from './db';
 import type { User } from './auth';
 import { HttpError } from './errors';
+import { hashPassword, verifyPassword } from './password';
 import { ensureSlots, SLOT_DAY, TODAY } from './slots';
 
 const audit = (t: Tx, u: User, branch: number | null, action: string, entity: string, id: number | null, detail: unknown = {}, reason: string | null = null) =>
@@ -175,9 +176,10 @@ export const cancelDay = (u: User, b: { doctorId: number; date: string; reason: 
 
 export const listLab = (u: User) => tx((t) => t.q(
   `SELECT l.id, l.barcode, l.status, l.version, x.name AS test, p.full_name AS patient, p.mrn, l.review_note, e.full_name AS entered_by,
-          CASE WHEN $1::int IS NULL OR l.status='published' THEN l.result END AS result,
-          l.status <> 'published' AND l.due_at < now() AS late, to_char(l.published_at AT TIME ZONE 'Asia/Dhaka','DD Mon YYYY') AS published
+          CASE WHEN $1::int IS NULL THEN l.result ELSE v.result END AS result, v.version_no,
+          l.status <> 'published' AND l.due_at < now() AS late, to_char(v.published_at AT TIME ZONE 'Asia/Dhaka','DD Mon YYYY') AS published
      FROM lab_orders l JOIN tests x ON x.id=l.test_id JOIN patients p ON p.id=l.patient_id LEFT JOIN users e ON e.id=l.entered_by
+     LEFT JOIN LATERAL (SELECT * FROM report_versions r WHERE r.lab_order_id=l.id ORDER BY version_no DESC LIMIT 1) v ON true
     WHERE ($1::int IS NULL OR l.patient_id=$1) AND ($2::int IS NULL OR l.branch_id=$2) ORDER BY l.id DESC LIMIT 100`, [u.role === 'patient' ? u.patient_id : null, u.branch_id]));
 
 export const orderTest = (u: User, b: { patientId: number; testId: number }) => tx(async (t) => {
@@ -199,6 +201,7 @@ const LAB_STEPS: Record<string, { from: string; to: string; role: string }> = {
   enter: { from: 'processing', to: 'pending_approval', role: 'lab_tech' },
   approve: { from: 'pending_approval', to: 'published', role: 'pathologist' },
   return: { from: 'pending_approval', to: 'processing', role: 'pathologist' },
+  amend: { from: 'published', to: 'processing', role: 'pathologist' },
 };
 
 export const moveLab = (u: User, id: number, b: { action: string; version: number; text?: string }) => tx(async (t) => {
@@ -209,15 +212,21 @@ export const moveLab = (u: User, id: number, b: { action: string; version: numbe
   inBranch(u, l.branch_id);
   if (l.version !== b.version) throw new HttpError(409, 'Someone updated this sample first. Showing the latest version.');
   if (l.status !== step.from) throw new HttpError(409, `Cannot ${b.action} a sample that is ${l.status.replace('_', ' ')}`);
-  if ((b.action === 'enter' || b.action === 'return') && !b.text) throw new HttpError(400, b.action === 'enter' ? 'Enter the result' : 'Give a reason');
+  if (['enter', 'return', 'amend'].includes(b.action) && !b.text) throw new HttpError(400, b.action === 'enter' ? 'Enter the result' : 'Give a reason');
   if (b.action === 'approve' && l.entered_by === u.id) throw new HttpError(403, 'A result must be approved by a different person');
   await t.q(
     `UPDATE lab_orders SET status=$2, version=version+1,
         result = CASE WHEN $3='enter' THEN $4 ELSE result END, entered_by = CASE WHEN $3='enter' THEN $5::int ELSE entered_by END,
-        review_note = CASE WHEN $3='return' THEN $4 WHEN $3='enter' THEN NULL ELSE review_note END,
+        review_note = CASE WHEN $3 IN ('return','amend') THEN $4 WHEN $3='enter' THEN NULL ELSE review_note END,
         approved_by = CASE WHEN $3='approve' THEN $5::int END, published_at = CASE WHEN $3='approve' THEN now() END WHERE id=$1`, [id, step.to, b.action, b.text ?? null, u.id]);
-  await audit(t, u, l.branch_id, b.action, 'lab_order', id, { from: l.status, to: step.to, previousResult: l.result }, b.action === 'return' ? b.text! : null);
-  if (b.action === 'approve') await notify(t, l.patient_id, `Your report ${l.barcode} is ready. Open Reports to view it.`);
+  await audit(t, u, l.branch_id, b.action, 'lab_order', id, { from: l.status, to: step.to, previousResult: l.result }, ['return', 'amend'].includes(b.action) ? b.text! : null);
+  if (b.action === 'amend') await notify(t, l.patient_id, `Report ${l.barcode} is being corrected. Please wait for the new version before relying on it.`);
+  if (b.action === 'approve') {
+    const [r] = await t.q(
+      `INSERT INTO report_versions (lab_order_id,version_no,result,entered_by,approved_by)
+       SELECT $1, coalesce(max(version_no),0)+1, $2, $3, $4 FROM report_versions WHERE lab_order_id=$1 RETURNING version_no`, [id, l.result, l.entered_by, u.id]);
+    await notify(t, l.patient_id, r.version_no > 1 ? `A corrected version of report ${l.barcode} is ready.` : `Your report ${l.barcode} is ready. Open Reports to view it.`);
+  }
   return { id, status: step.to, version: l.version + 1 };
 });
 
@@ -276,3 +285,73 @@ export const overview = () => tx((t) => t.q(
 export const auditTrail = () => tx((t) => t.q(
   `SELECT a.id::int, u.full_name AS actor, u.role, a.action, a.entity, a.entity_id, a.detail, a.reason, b.name AS branch, to_char(a.created_at AT TIME ZONE 'Asia/Dhaka','DD Mon, HH12:MI AM') AS time
      FROM audit_logs a JOIN users u ON u.id=a.actor_id LEFT JOIN branches b ON b.id=a.branch_id ORDER BY a.id DESC LIMIT 60`));
+
+/** One published report for printing. Every opening is logged. */
+export const getReport = (u: User, id: number) => tx(async (t) => {
+  const [r] = await t.q(
+    `SELECT l.id, l.barcode, l.patient_id, l.branch_id, l.status <> 'published' AS under_correction, x.name AS test, p.full_name AS patient, p.mrn, b.name AS branch,
+            v.version_no, v.result, e.full_name AS entered_by, a.full_name AS approved_by, to_char(v.published_at AT TIME ZONE 'Asia/Dhaka','DD Mon YYYY, HH12:MI AM') AS published
+       FROM lab_orders l JOIN tests x ON x.id=l.test_id JOIN patients p ON p.id=l.patient_id JOIN branches b ON b.id=l.branch_id
+       JOIN report_versions v ON v.lab_order_id=l.id JOIN users e ON e.id=v.entered_by JOIN users a ON a.id=v.approved_by
+      WHERE l.id=$1 ORDER BY v.version_no DESC LIMIT 1`, [id]);
+  if (!r || (u.role === 'patient' && r.patient_id !== u.patient_id)) throw new HttpError(404, 'Report not found');
+  if (u.role !== 'patient') inBranch(u, r.branch_id);
+  await audit(t, u, r.branch_id, 'view_report', 'lab_order', id, { version: r.version_no });
+  return r;
+});
+
+export const finance = (b: { from: string; to: string }) => tx((t) => {
+  if (b.from > b.to) throw new HttpError(400, 'The start date is after the end date');
+  return t.q(
+    `WITH pay AS (
+       SELECT i.branch_id, sum(y.amount) FILTER (WHERE y.kind='payment') AS received, -sum(y.amount) FILTER (WHERE y.kind='refund') AS refunded, sum(y.amount) AS net,
+              sum(y.amount) FILTER (WHERE y.method='cash') AS cash, sum(y.amount) FILTER (WHERE y.method='card') AS card, sum(y.amount) FILTER (WHERE y.method='mobile_banking') AS mobile
+         FROM payments y JOIN invoices i ON i.id=y.invoice_id WHERE (y.created_at AT TIME ZONE 'Asia/Dhaka')::date BETWEEN $1::date AND $2::date GROUP BY 1),
+     bill AS (
+       SELECT branch_id, sum(total) AS billed, sum(discount) AS discounts, sum(due) AS due FROM invoices
+        WHERE status IN ('open','partially_paid','paid') AND (created_at AT TIME ZONE 'Asia/Dhaka')::date BETWEEN $1::date AND $2::date GROUP BY 1)
+     SELECT b.name, coalesce(billed,0) AS billed, coalesce(discounts,0) AS discounts, coalesce(due,0) AS due, coalesce(received,0) AS received,
+            coalesce(refunded,0) AS refunded, coalesce(net,0) AS net, coalesce(cash,0) AS cash, coalesce(card,0) AS card, coalesce(mobile,0) AS mobile
+       FROM branches b LEFT JOIN pay ON pay.branch_id=b.id LEFT JOIN bill ON bill.branch_id=b.id ORDER BY b.id`, [b.from, b.to]);
+});
+
+export const listStaff = () => tx(async (t) => ({
+  branches: await t.q('SELECT id, name FROM branches ORDER BY id'),
+  staff: await t.q(`SELECT u.id, u.full_name, u.email, u.role, u.active, b.name AS branch FROM users u LEFT JOIN branches b ON b.id=u.branch_id WHERE u.role <> 'patient' ORDER BY u.id`),
+}));
+
+/** The shared demo logins are public, so nobody may lock other visitors out of them. */
+const isDemo = (email: string) => email.endsWith('@medibranch.test');
+
+export const createStaff = (u: User, b: { name: string; email: string; password: string; role: string; branchId?: number }) => tx(async (t) => {
+  if (b.role !== 'manager' && !b.branchId) throw new HttpError(400, 'Choose a branch for this role');
+  const branch = b.role === 'manager' ? null : b.branchId!;
+  const email = b.email.toLowerCase();
+  if ((await t.q('SELECT 1 FROM users WHERE email=$1', [email])).length) throw new HttpError(409, 'That email already has an account');
+  const [n] = await t.q('INSERT INTO users (email,password_hash,full_name,role,branch_id) VALUES ($1,$2,$3,$4,$5) RETURNING id', [email, hashPassword(b.password), b.name, b.role, branch]);
+  await audit(t, u, branch, 'create_staff', 'user', n.id, { role: b.role });
+  return n;
+});
+
+export const updateStaff = (u: User, id: number, b: { active?: boolean; password?: string; reason: string }) => tx(async (t) => {
+  const [s] = await t.q(`SELECT * FROM users WHERE id=$1 AND role <> 'patient' FOR UPDATE`, [id]);
+  if (!s) throw new HttpError(404, 'Staff account not found');
+  if (id === u.id) throw new HttpError(409, 'You cannot change your own account here');
+  if (isDemo(s.email)) throw new HttpError(403, 'Shared demo accounts cannot be changed');
+  if (b.active === undefined && !b.password) throw new HttpError(400, 'Nothing to change');
+  await t.q('UPDATE users SET active=$2, password_hash=$3, failed_logins=0, locked_until=NULL WHERE id=$1', [id, b.active ?? s.active, b.password ? hashPassword(b.password) : s.password_hash]);
+  await t.q('DELETE FROM sessions WHERE user_id=$1', [id]);
+  await audit(t, u, s.branch_id, b.password ? 'reset_password' : b.active ? 'enable_staff' : 'disable_staff', 'user', id, {}, b.reason);
+  return { id };
+});
+
+/** Signs out every session, so a stolen one stops working too. */
+export const changePassword = (u: User, b: { current: string; next: string }) => tx(async (t) => {
+  const [me] = await t.q('SELECT * FROM users WHERE id=$1 FOR UPDATE', [u.id]);
+  if (isDemo(me.email)) throw new HttpError(403, 'Shared demo accounts cannot be changed');
+  if (!verifyPassword(b.current, me.password_hash)) throw new HttpError(400, 'Current password is incorrect');
+  await t.q('UPDATE users SET password_hash=$2 WHERE id=$1', [u.id, hashPassword(b.next)]);
+  await t.q('DELETE FROM sessions WHERE user_id=$1', [u.id]);
+  await audit(t, u, u.branch_id, 'change_password', 'user', u.id);
+  return { ok: true };
+});

@@ -97,3 +97,38 @@ it('locks an account after five wrong passwords', async () => {
 it('documents every endpoint', () => {
   expect(Object.keys(openapi().paths).length).toBeGreaterThan(15);
 });
+
+it('keeps the old report when a correction is published', async () => {
+  const row = async (who: User) => (await s.listLab(who)).find((l) => l.id === 1)!;
+  const step = async (who: User, action: string, text?: string) => s.moveLab(who, 1, { action, version: (await row(who)).version, text });
+  await expect(step(u.pathologist, 'amend')).rejects.toMatchObject({ status: 400 });
+  const old = (await s.getReport(u.patient, 1)).result;
+  await step(u.pathologist, 'amend', 'Wrong unit');
+  await step(u.lab, 'enter', 'Corrected value');
+  expect(await s.getReport(u.patient, 1)).toMatchObject({ result: old, version_no: 1, under_correction: true });
+  expect((await row(u.patient)).result).toBe(old);
+  await step(u.pathologist, 'approve');
+  expect(await s.getReport(u.patient, 1)).toMatchObject({ result: 'Corrected value', version_no: 2, under_correction: false });
+  await expect(s.getReport({ ...u.patient, patient_id: 2 }, 1)).rejects.toMatchObject({ status: 404 });
+  expect((await s.auditTrail()).some((a) => a.action === 'view_report')).toBe(true);
+});
+
+it('creates, disables and restores staff, but protects the demo logins', async () => {
+  const { id } = await s.createStaff(u.manager, { name: 'New Cashier', email: 'new@example.com', password: 'first-pass', role: 'cashier', branchId: 2 });
+  const token = await login('new@example.com', 'first-pass');
+  await s.updateStaff(u.manager, id, { active: false, reason: 'Left the company' });
+  expect(await currentUser(token)).toBeNull();
+  await expect(login('new@example.com', 'first-pass')).rejects.toMatchObject({ status: 401 });
+  await s.updateStaff(u.manager, id, { active: true, password: 'second-pass', reason: 'Came back' });
+  const me = (await currentUser(await login('new@example.com', 'second-pass')))!;
+  await s.changePassword(me, { current: 'second-pass', next: 'third-pass' });
+  await login('new@example.com', 'third-pass');
+  await expect(s.updateStaff(u.manager, 1 + 1, { active: false, reason: 'mischief' })).rejects.toMatchObject({ status: 403 });
+});
+
+it('reports net collections for a date range', async () => {
+  const day = (await tx((t) => t.q(`SELECT (now() AT TIME ZONE 'Asia/Dhaka')::date::text AS d`)))[0].d;
+  const [dhanmondi] = await s.finance({ from: day, to: day });
+  expect(dhanmondi).toMatchObject({ received: '500.00', refunded: '200.00', net: '300.00' });
+  expect(Number((await s.finance({ from: '2020-01-01', to: '2020-01-31' }))[0].net)).toBe(0);
+});

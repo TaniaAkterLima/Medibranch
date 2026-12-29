@@ -1,4 +1,4 @@
-import { SCHEMA } from './schema';
+import { BACKFILL, SCHEMA, SCHEMA_VERSION } from './schema';
 import { seed } from './seed';
 import { HttpError } from './errors';
 
@@ -52,9 +52,14 @@ async function open(): Promise<Driver> {
   await driver.tx(async (t) => {
     // Only one instance may create tables and seed at a time.
     await t.q('SELECT pg_advisory_xact_lock(724001)');
+    await t.exec('CREATE TABLE IF NOT EXISTS schema_version (version int PRIMARY KEY)');
+    const [{ v }] = await t.q('SELECT coalesce(max(version), 0) AS v FROM schema_version');
+    if (v >= SCHEMA_VERSION) return;
     await t.exec(SCHEMA);
     const [{ n }] = await t.q('SELECT count(*)::int AS n FROM branches');
     if (n === 0) await seed(t);
+    await t.exec(BACKFILL);
+    await t.q('INSERT INTO schema_version VALUES ($1)', [SCHEMA_VERSION]);
   });
   return driver;
 }

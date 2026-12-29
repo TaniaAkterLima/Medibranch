@@ -18,3 +18,5 @@ label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; } .row { dis
 .token { background: var(--blue); color: #fff; border-radius: 14px; padding: 20px; margin-bottom: 18px; text-align: center; } .token p { margin: 0; } .token strong { font-size: 60px; line-height: 1.2; } .stats { display: grid; grid-template-columns: repeat(3, 1fr); font-size: 14px; } .stats b { display: block; font-size: 22px; }
 .live { font-size: 12px; color: #08633f; } .live::before { content: '● '; } .problem { color: var(--red); font-size: 14px; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #08633f; color: #fff; padding: 12px 18px; border-radius: 10px; max-width: 90vw; } .toast.bad { background: var(--red); }
+.report { max-width: 760px; } .report .card { margin-top: 16px; } .report h1 { font-size: 32px; } .result { font-size: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media print { body { background: #fff; } .no-print { display: none; } .report .card { border: 0; } }

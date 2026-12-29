@@ -62,8 +62,10 @@ export function Lab({ role }: { role: string }) {
   return <section className="card"><h2>{patient ? 'My reports' : 'Samples'}</h2><Problem text={lab.error} />
     <Table head={['Sample', patient ? 'Test' : 'Patient and test', 'Status', 'Result', '']} empty="Nothing here yet." rows={lab.data?.map((l: any) => [
       <code>{l.barcode}</code>, patient ? l.test : <>{l.patient}<br /><span className="muted">{l.test}</span></>, <><Chip s={l.status} /> {l.late && <span className="chip red">late</span>}</>,
-      <>{l.result ?? (patient ? 'You will get a message when it is ready' : '–')}{!patient && l.review_note && <div className="problem">Returned: {l.review_note}</div>}</>,
+      <>{patient && l.result && l.status !== 'published' && <div className="problem">Being corrected. Wait for the new version.</div>}{l.result ?? (patient ? 'You will get a message when it is ready' : '–')}{!patient && l.review_note && <div className="problem">Returned: {l.review_note}</div>}</>,
       <span className="row">
+        {l.version_no && <a href={`/report/${l.id}`} target="_blank">Open report</a>}
+        {role === 'pathologist' && l.status === 'published' && <>{field(l, 'Reason to correct')}<button disabled={busy} onClick={() => move(l, 'amend')}>Correct</button></>}
         {role === 'lab_tech' && NEXT[l.status] && <>{l.status === 'processing' && field(l, 'Result')}<button className="primary" disabled={busy} onClick={() => move(l, NEXT[l.status][0])}>{NEXT[l.status][1]}</button></>}
         {role === 'pathologist' && l.status === 'pending_approval' && <><button className="primary" disabled={busy} onClick={() => move(l, 'approve')}>Approve</button>{field(l, 'Reason to return')}<button disabled={busy} onClick={() => move(l, 'return')}>Return</button></>}
       </span>]) ?? null} /></section>;

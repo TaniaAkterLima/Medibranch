@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/components/api';
+import { Account, Finance, Staff } from '@/components/admin';
 import { PatientHome } from '@/components/booking';
 import { Audit, Billing, Lab, Overview, Queue, Reception, Schedule } from '@/components/staff';
 import { Toast } from '@/components/ui';
@@ -8,7 +9,7 @@ import { Toast } from '@/components/ui';
 const DEMO = ['patient', 'reception', 'doctor', 'lab', 'pathologist', 'cashier', 'manager', 'uttara'];
 const TABS: Record<string, string[]> = {
   patient: ['Appointments', 'Reports', 'Bills'], receptionist: ['Front desk', 'Queue', 'Schedule'], doctor: ['Queue', 'Schedule'],
-  lab_tech: ['Samples'], pathologist: ['Samples'], cashier: ['Bills'], manager: ['Overview', 'Queue', 'Schedule', 'Samples', 'Bills', 'Audit'],
+  lab_tech: ['Samples'], pathologist: ['Samples'], cashier: ['Bills'], manager: ['Overview', 'Finance', 'Queue', 'Schedule', 'Samples', 'Bills', 'Staff', 'Audit'],
 };
 
 function SignIn({ onDone }: { onDone: () => void }) {
@@ -30,7 +31,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
     </form></main>;
 }
 
-function Panel({ tab, user }: { tab: string; user: any }) {
+function Panel({ tab, user, onSignedOut }: { tab: string; user: any; onSignedOut: () => void }) {
   const own = user.role === 'doctor' ? user.doctor_id : undefined;
   switch (tab) {
     case 'Appointments': return <PatientHome />;
@@ -40,6 +41,9 @@ function Panel({ tab, user }: { tab: string; user: any }) {
     case 'Reports': case 'Samples': return <Lab role={user.role} />;
     case 'Bills': return <Billing role={user.role} />;
     case 'Overview': return <Overview />;
+    case 'Finance': return <Finance />;
+    case 'Staff': return <Staff />;
+    case 'Account': return <Account onDone={onSignedOut} />;
     default: return <Audit />;
   }
 }
@@ -57,8 +61,8 @@ export default function Home() {
   if (user === undefined) return <main><p className="muted">Loading…</p></main>;
   if (!user) return <SignIn onDone={load} />;
   return <Toast.Provider value={show}>
-    <header><b>Medibranch</b><nav>{TABS[user.role].map((t) => <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav><span>{user.full_name}</span><button onClick={() => api('/auth/logout', {}).then(() => setUser(null), (e) => show(e.message, true))}>Sign out</button></header>
-    <main><Panel key={tab} tab={tab} user={user} /></main>
+    <header><b>Medibranch</b><nav>{[...TABS[user.role], 'Account'].map((t) => <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav><span>{user.full_name}</span><button onClick={() => api('/auth/logout', {}).then(() => setUser(null), (e) => show(e.message, true))}>Sign out</button></header>
+    <main><Panel key={tab} tab={tab} user={user} onSignedOut={() => setUser(null)} /></main>
     {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`} role="status">{toast.text}</div>}
   </Toast.Provider>;
 }
